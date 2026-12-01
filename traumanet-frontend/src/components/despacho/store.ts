@@ -26,3 +26,11 @@ export function leerResultado(): ResultadoGuardado | null {
     return null;
   }
 }
+
+export function limpiarResultado(): void {
+  try {
+    window.sessionStorage.removeItem(KEY);
+  } catch {
+    /* almacenamiento no disponible */
+  }
+}

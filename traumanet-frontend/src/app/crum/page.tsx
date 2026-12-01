@@ -22,11 +22,10 @@ import { AvisoOficial, Button, Card, Field, Freshness, PageHeader, Select, Table
 import { api } from "@/lib/api";
 import { formatHace } from "@/lib/format";
 import { RECURSO_LABEL, zonaLabel } from "@/lib/labels";
-import type { TipoRecurso } from "@/types/api";
+import { useQuery } from "@/lib/useQuery";
+import type { HospitalRedItem, TipoRecurso } from "@/types/api";
 
 const COLUMNAS: TipoRecurso[] = ["cama_uci", "quirofano", "sala_choque"];
-import { useQuery } from "@/lib/useQuery";
-import type { HospitalRedItem } from "@/types/api";
 
 export default function CrumPage() {
   return (
@@ -70,7 +69,7 @@ function Consola() {
               <EstadoViaCard hospitales={red.data.hospitales} onChanged={red.reload} />
               <CascadaCard hospitales={red.data.hospitales} />
             </div>
-            <ReservasCrum hospitales={red.data.hospitales} />
+            <ReservasCrum hospitales={red.data.hospitales} onChanged={red.reload} />
           </>
         )}
 
@@ -122,9 +121,16 @@ function RedTable({ hospitales }: { hospitales: HospitalRedItem[] }) {
   );
 }
 
-function ReservasCrum({ hospitales }: { hospitales: HospitalRedItem[] }) {
-  const [hospitalId, setHospitalId] = useState<number>(hospitales[0]?.hospital_id ?? 1);
-  const reservas = useQuery(`reservas:${hospitalId}`, () => api.reservas(hospitalId));
+function ReservasCrum({
+  hospitales,
+  onChanged,
+}: {
+  hospitales: HospitalRedItem[];
+  onChanged: () => void;
+}) {
+  const [hospitalId, setHospitalId] = useState<number | null>(hospitales[0]?.hospital_id ?? null);
+  const selectedId = hospitalId ?? hospitales[0]?.hospital_id ?? null;
+  const reservas = useQuery(selectedId !== null ? `reservas:${selectedId}` : null, () => api.reservas(selectedId!));
 
   return (
     <Card
@@ -134,7 +140,12 @@ function ReservasCrum({ hospitales }: { hospitales: HospitalRedItem[] }) {
         <>
           <Field label="Hospital" className="w-full sm:w-[280px]">
             {({ id }) => (
-              <Select id={id} value={hospitalId} onChange={(e) => setHospitalId(Number(e.target.value))}>
+              <Select
+                id={id}
+                value={selectedId ?? ""}
+                onChange={(e) => setHospitalId(Number(e.target.value))}
+                disabled={hospitales.length === 0}
+              >
                 {hospitales.map((h) => (
                   <option key={h.hospital_id} value={h.hospital_id}>
                     {hospitalLabel(h)}
@@ -143,7 +154,12 @@ function ReservasCrum({ hospitales }: { hospitales: HospitalRedItem[] }) {
               </Select>
             )}
           </Field>
-          <ExpirarButton onDone={reservas.reload} />
+          <ExpirarButton
+            onDone={() => {
+              reservas.reload();
+              onChanged();
+            }}
+          />
         </>
       }
     >
@@ -151,9 +167,10 @@ function ReservasCrum({ hospitales }: { hospitales: HospitalRedItem[] }) {
         {(data) => (
           <ReservasTable
             reservas={data}
-            onConfirmed={(r) =>
-              reservas.setData((prev) => prev?.map((x) => (x.reserva_id === r.reserva_id ? r : x)))
-            }
+            onConfirmed={(r) => {
+              reservas.setData((prev) => prev?.map((x) => (x.reserva_id === r.reserva_id ? r : x)));
+              onChanged();
+            }}
           />
         )}
       </QueryView>

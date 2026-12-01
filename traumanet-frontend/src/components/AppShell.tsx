@@ -77,7 +77,7 @@ export function AppShell({
           </Link>
 
           {isParamedico ? (
-            <span className="min-w-0 truncate text-sm text-on-nav max-sm:ml-auto max-sm:text-xs" title={userLabel}>
+            <span className="min-w-0 truncate text-sm text-on-nav max-sm:text-xs" title={userLabel}>
               {user.nombre_usuario}
               <span className="max-sm:hidden"> · {ROL_LABEL[user.rol]}</span>
             </span>
@@ -114,7 +114,10 @@ export function AppShell({
               </span>
             )}
             {isParamedico && pathname !== "/despacho" && (
-              <Link href="/despacho" className="whitespace-nowrap text-sm text-on-nav hover:text-white max-sm:hidden">
+              <Link
+                href="/despacho"
+                className="whitespace-nowrap rounded-sm text-xs font-semibold text-on-nav hover:text-white hover:underline sm:text-sm"
+              >
                 Nueva evaluación
               </Link>
             )}

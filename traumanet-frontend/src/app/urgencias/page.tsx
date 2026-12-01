@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { CascadaCard, ExpirarButton, hospitalLabel, ReservasTable, useNow } from "@/components/hospital";
 import { useNotify } from "@/components/Notifications";
-import { QueryView } from "@/components/states";
+import { ErrorState, QueryView } from "@/components/states";
 import { AvisoOficial, Button, Card, Field, Input, Kpi, PageHeader, Select } from "@/components/ui";
 import { api, isApiError } from "@/lib/api";
 import { formatRestante } from "@/lib/format";
@@ -34,11 +34,12 @@ function Panel() {
   const { user } = useSession();
   const esJefe = user?.rol === "JEFE_URGENCIAS";
   const red = useQuery("red", () => api.networkHospitals());
-  const [hospitalCrum, setHospitalCrum] = useState<number>(1);
-  const hospitalId = esJefe ? (user?.hospital_id ?? null) : hospitalCrum;
+  const [hospitalCrum, setHospitalCrum] = useState<number | null>(null);
+  const selectedHospitalCrum = hospitalCrum ?? red.data?.hospitales[0]?.hospital_id ?? null;
+  const hospitalId = esJefe ? (user?.hospital_id ?? null) : selectedHospitalCrum;
 
-  const capacidad = useQuery(hospitalId ? `cap:${hospitalId}` : null, () => api.capacity(hospitalId!));
-  const reservas = useQuery(hospitalId ? `res:${hospitalId}` : null, () => api.reservas(hospitalId!));
+  const capacidad = useQuery(hospitalId !== null ? `cap:${hospitalId}` : null, () => api.capacity(hospitalId!));
+  const reservas = useQuery(hospitalId !== null ? `res:${hospitalId}` : null, () => api.reservas(hospitalId!));
   const now = useNow(15000);
 
   const hospital = red.data?.hospitales.find((h) => h.hospital_id === hospitalId);
@@ -57,7 +58,8 @@ function Panel() {
   const activas = (reservas.data ?? []).filter((r) => r.estado_reserva === "activa");
   const proxima = activas
     .map((r) => r.expira_en)
-    .sort()
+    .filter((iso) => !Number.isNaN(Date.parse(iso)))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))
     .at(0);
 
   return (
@@ -66,10 +68,14 @@ function Panel() {
         title="Panel de Urgencias"
         subtitle={subtitulo}
         right={
-          !esJefe && red.data ? (
+          !esJefe && red.data && red.data.hospitales.length > 0 ? (
             <Field label="Hospital" className="w-full sm:w-[320px]">
               {({ id }) => (
-                <Select id={id} value={hospitalCrum} onChange={(e) => setHospitalCrum(Number(e.target.value))}>
+                <Select
+                  id={id}
+                  value={selectedHospitalCrum ?? ""}
+                  onChange={(e) => setHospitalCrum(Number(e.target.value))}
+                >
                   {red.data!.hospitales.map((h) => (
                     <option key={h.hospital_id} value={h.hospital_id}>
                       {hospitalLabel(h)}
@@ -82,6 +88,7 @@ function Panel() {
         }
       />
       <div className="flex flex-col gap-6 p-4 sm:p-6">
+        {!esJefe && red.error && <ErrorState error={red.error} onRetry={red.reload} />}
         <QueryView
           query={capacidad}
           skeleton={<div className="tn-skeleton h-[112px] w-full" aria-label="Cargando capacidad" />}
@@ -114,7 +121,7 @@ function Panel() {
         </QueryView>
 
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-          {capacidad.data && hospitalId && (
+          {capacidad.data && hospitalId !== null && capacidad.data.hospital_id === hospitalId && (
             <CapacidadForm
               key={`cap-${hospitalId}`}
               hospitalId={hospitalId}
@@ -127,7 +134,7 @@ function Panel() {
               }
             />
           )}
-          {red.data && hospitalId && (
+          {red.data && hospitalId !== null && (
             <CascadaCard
               key={`cascada-${hospitalId}`}
               hospitales={red.data.hospitales}
@@ -194,13 +201,15 @@ function CapacidadForm({
   const [ocupados, setOcupados] = useState(String(actual?.ocupados ?? 0));
   const [enviando, setEnviando] = useState(false);
 
-  // Al cambiar de recurso se cargan sus valores actuales.
+  // Sincroniza los campos editables al cambiar de hospital, recurso o dato actualizado en servidor.
   useEffect(() => {
-    const r = capacidad.recursos.find((x) => x.tipo_recurso === tipo);
-    setTotal(String(r?.total ?? 0));
-    setOcupados(String(r?.ocupados ?? 0));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tipo]);
+    if (disponiblesTipos.length > 0 && !disponiblesTipos.includes(tipo)) {
+      setTipo(disponiblesTipos[0]);
+      return;
+    }
+    setTotal(String(actual?.total ?? 0));
+    setOcupados(String(actual?.ocupados ?? 0));
+  }, [capacidad.hospital_id, tipo, actual?.actualizado_en, actual?.total, actual?.ocupados, disponiblesTipos]);
 
   const t = entero(total);
   const o = entero(ocupados);

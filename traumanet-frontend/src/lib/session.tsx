@@ -8,6 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, configureApi } from "@/lib/api";
+import { limpiarResultado } from "@/components/despacho/store";
 import { useNotify } from "@/components/Notifications";
 import type { Rol, UserProfile } from "@/types/api";
 
@@ -44,7 +45,8 @@ function readStored(): StoredSession | null {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as StoredSession;
-    if (!s.token || new Date(s.expiresAt).getTime() <= Date.now()) return null;
+    const exp = new Date(s.expiresAt).getTime();
+    if (!s.token || !Number.isFinite(exp) || exp <= Date.now()) return null;
     return s;
   } catch {
     return null;
@@ -61,6 +63,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const clear = useCallback(() => {
     tokenRef.current = null;
     setSession(null);
+    limpiarResultado();
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -99,6 +102,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!session) return;
     const ms = new Date(session.expiresAt).getTime() - Date.now();
+    if (!Number.isFinite(ms)) return;
     const t = window.setTimeout(expire, Math.max(0, Math.min(ms, 2_147_000_000)));
     return () => window.clearTimeout(t);
   }, [session, expire]);

@@ -45,12 +45,12 @@ export default function LoginPage() {
       const u = await login(usuario.trim(), password);
       router.replace(homeForRole(u.rol));
     } catch (err) {
+      setEnviando(false);
       if (isApiError(err) && err.kind === "network") return; // ya se notificó la caída de red
       notify(
         "No se pudo iniciar sesión",
         isApiError(err) && err.kind === "unauthorized" ? "Usuario o contraseña incorrectos." : isApiError(err) ? err.message : undefined
       );
-      setEnviando(false);
     }
   }
 

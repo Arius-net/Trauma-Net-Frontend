@@ -292,7 +292,7 @@ function perfil(f: FormState): PerfilClinico {
         lesiones: f.pt.lesiones.map((l) => ({
           region: l.region as RegionLesion,
           tipo_lesion: l.tipo_lesion.trim(),
-          ais: Number(l.ais),
+          ais: parseNum(l.ais) as number,
         })),
         hemorragia_activa: f.pt.hemorragia as boolean,
         torniquete_aplicado: opt(f.pt.torniquete),
@@ -308,7 +308,7 @@ function perfil(f: FormState): PerfilClinico {
           ritmo: opt(f.iam.ritmo),
         },
         killip: f.iam.killip as number,
-        inicio_dolor_min: Number(f.iam.inicio_dolor_min),
+        inicio_dolor_min: parseNum(f.iam.inicio_dolor_min) as number,
         trombolisis_aplicada: opt(f.iam.trombolisis),
         troponina_rapida_positiva: opt(f.iam.troponina),
       };
@@ -316,9 +316,9 @@ function perfil(f: FormState): PerfilClinico {
       return {
         tipo: "trauma_craneoencefalico",
         glasgow: {
-          ocular: Number(f.tce.ocular),
-          verbal: Number(f.tce.verbal),
-          motor: Number(f.tce.motor),
+          ocular: parseNum(f.tce.ocular) as number,
+          verbal: parseNum(f.tce.verbal) as number,
+          motor: parseNum(f.tce.motor) as number,
           total: glasgowTotal(f) as number,
         },
         pupilas: {
@@ -373,11 +373,11 @@ export function buildRequest(f: FormState, esCrum: boolean): DispatchEvaluateReq
     triage: { nivel: f.triage as NivelTriage, evaluado_en: new Date().toISOString() },
     signos_vitales: f.mediciones.map((m) => ({
       medido_en: m.medido_en,
-      fc: Number(m.fc),
-      fr: Number(m.fr),
-      ta_sistolica: Number(m.ta_sistolica),
-      ta_diastolica: Number(m.ta_diastolica),
-      spo2: Number(m.spo2),
+      fc: parseNum(m.fc) as number,
+      fr: parseNum(m.fr) as number,
+      ta_sistolica: parseNum(m.ta_sistolica) as number,
+      ta_diastolica: parseNum(m.ta_diastolica) as number,
+      spo2: parseNum(m.spo2) as number,
       temperatura_c: optNum(m.temperatura_c),
       glucosa_mgdl: optNum(m.glucosa_mgdl),
     })),

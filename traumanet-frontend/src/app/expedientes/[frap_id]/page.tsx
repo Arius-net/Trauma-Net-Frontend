@@ -3,10 +3,11 @@
 /**
  * Expediente — detalle (Figma 17:473). GET /expedientes/{frap_id} (+ GET /network/hospitals para la clave).
  */
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Activity } from "lucide-react";
+import { Activity, ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { hospitalLabel } from "@/components/hospital";
+import { hospitalLabel, useNow } from "@/components/hospital";
 import { QueryView } from "@/components/states";
 import {
   Alert,
@@ -41,9 +42,17 @@ export default function ExpedienteDetallePage() {
   );
 }
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function Detalle() {
   const params = useParams<{ frap_id: string }>();
-  const frapId = decodeURIComponent(params.frap_id);
+  const frapId = safeDecode(params.frap_id);
   const q = useQuery(`expediente:${frapId}`, () => api.expediente(frapId));
   const red = useQuery("red", () => api.networkHospitals());
   const hosp = (id: number | undefined) => red.data?.hospitales.find((h) => h.hospital_id === id);
@@ -64,6 +73,15 @@ function Detalle() {
           </>
         }
         subtitle={subtitulo}
+        right={
+          <Link
+            href="/expedientes"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-n-300 bg-surface px-4 py-2 text-sm font-semibold text-n-900 hover:bg-n-50 max-sm:min-h-12"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Volver
+          </Link>
+        }
       />
       <div className="flex flex-col gap-6 p-4 sm:p-6">
         <QueryView query={q} skeletonCols={4} skeletonRows={8}>
@@ -248,6 +266,7 @@ function NotasCard({ f }: { f: FrapDocumento }) {
 }
 
 function TrasladoCard({ t, estadoFrap, label }: { t: TrasladoExpediente; estadoFrap?: string; label: string }) {
+  const now = useNow(15000);
   return (
     <Card title="Traslado (PostgreSQL)" actions={estadoFrap ? <StatusBadge>{estadoFrap}</StatusBadge> : undefined}>
       <p className="-mt-1 text-base font-semibold text-link">{label}</p>
@@ -258,7 +277,7 @@ function TrasladoCard({ t, estadoFrap, label }: { t: TrasladoExpediente; estadoF
         </DataRow>
         <DataRow label="ETA ± margen">{formatEta(t.eta_min, t.eta_margen_min)}</DataRow>
         <DataRow label="Ambulancia">{t.ambulancia_id ?? "—"}</DataRow>
-        <DataRow label="Dato de capacidad">{formatHace(t.data_vintage)}</DataRow>
+        <DataRow label="Dato de capacidad">{formatHace(t.data_vintage, now)}</DataRow>
       </dl>
       {t.estado_via && (
         <p className="flex items-center gap-2 text-xs text-n-900">
@@ -270,6 +289,7 @@ function TrasladoCard({ t, estadoFrap, label }: { t: TrasladoExpediente; estadoF
 }
 
 function ReservasTrasladoCard({ t }: { t: TrasladoExpediente }) {
+  const now = useNow(15000);
   return (
     <Card title="Reservas del traslado">
       {t.reservas.length === 0 && <p className="text-sm text-n-700">El traslado no tiene reservas registradas.</p>}
@@ -282,7 +302,7 @@ function ReservasTrasladoCard({ t }: { t: TrasladoExpediente }) {
           <DataRow label="Creada">{formatFecha(r.creada_en)}</DataRow>
           <DataRow label={r.estado === "activa" ? "Expira" : "Cerrada"}>
             {r.estado === "activa"
-              ? `${formatHora(r.expira_en)} (${formatRestante(r.expira_en)})`
+              ? `${formatHora(r.expira_en)} (${formatRestante(r.expira_en, now)})`
               : formatFecha(r.cerrada_en)}
           </DataRow>
         </dl>
@@ -292,6 +312,15 @@ function ReservasTrasladoCard({ t }: { t: TrasladoExpediente }) {
 }
 
 function SinTraslado({ f }: { f: FrapDocumento }) {
+  const mensajeEstado =
+    f.estado_frap === "sin_asignacion"
+      ? "En estado sin_asignacion no existe traslado ni reservas. El CRUM debe intervenir para coordinar el destino."
+      : f.estado_frap === "cerrado"
+        ? "Este expediente está en estado cerrado y no cuenta con un traslado asociado."
+        : f.estado_frap === "reportado" || f.estado_frap === "evaluando"
+          ? `El FRAP está en estado ${f.estado_frap}; todavía no se ha concretado un traslado ni reservado recursos.`
+          : "Este FRAP no tiene traslado ni reservas registradas.";
+
   return (
     <>
       <Card title="Traslado" actions={f.estado_frap ? <StatusBadge>{f.estado_frap}</StatusBadge> : undefined}>
@@ -304,7 +333,7 @@ function SinTraslado({ f }: { f: FrapDocumento }) {
         )}
       </Card>
       <Alert icon={<Activity className="size-5" aria-hidden />} title="El FRAP no tiene traslado">
-        En estado sin_asignacion no existe traslado ni reservas. El CRUM debe intervenir para coordinar el destino.
+        {mensajeEstado}
       </Alert>
     </>
   );

@@ -140,6 +140,7 @@ interface SegmentedProps<T extends string | number | boolean> {
   options: { value: T; label: string }[];
   value: T | null | undefined;
   onChange: (v: T) => void;
+  onBlur?: () => void;
   error?: string | null;
   help?: string;
   disabled?: boolean;
@@ -154,6 +155,7 @@ export function Segmented<T extends string | number | boolean>({
   options,
   value,
   onChange,
+  onBlur,
   error,
   help,
   disabled,
@@ -168,6 +170,9 @@ export function Segmented<T extends string | number | boolean>({
       role="radiogroup"
       aria-labelledby={`${id}-l`}
       aria-describedby={msg ? `${id}-m` : undefined}
+      onBlur={(e) => {
+        if (onBlur && !e.currentTarget.contains(e.relatedTarget as Node | null)) onBlur();
+      }}
       className={cx("flex min-w-0 flex-col gap-1", className)}
     >
       <span id={`${id}-l`} className={cx("text-xs font-medium text-n-900", hideLabel && "sr-only")}>

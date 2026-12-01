@@ -107,7 +107,12 @@ export function Paso1({ f, set, err, touch }: StepProps) {
       <Segmented
         label="Sexo"
         value={f.sexo}
-        onChange={(v) => set((s) => ({ ...s, sexo: v }))}
+        onChange={(v) => {
+          touch("sexo");
+          set((s) => ({ ...s, sexo: v }));
+        }}
+        onBlur={() => touch("sexo")}
+        error={err("sexo")}
         options={[
           { value: "F", label: "F" },
           { value: "M", label: "M" },
@@ -117,7 +122,12 @@ export function Paso1({ f, set, err, touch }: StepProps) {
       <Segmented
         label="Grupo de edad"
         value={f.grupo_edad}
-        onChange={(v) => set((s) => ({ ...s, grupo_edad: v }))}
+        onChange={(v) => {
+          touch("grupo_edad");
+          set((s) => ({ ...s, grupo_edad: v }));
+        }}
+        onBlur={() => touch("grupo_edad")}
+        error={err("grupo_edad")}
         options={[
           { value: "pediatrico", label: "pediátrico" },
           { value: "adulto", label: "adulto" },
@@ -127,7 +137,12 @@ export function Paso1({ f, set, err, touch }: StepProps) {
       <Segmented
         label="Triage"
         value={f.triage}
-        onChange={(v) => set((s) => ({ ...s, triage: v }))}
+        onChange={(v) => {
+          touch("triage");
+          set((s) => ({ ...s, triage: v }));
+        }}
+        onBlur={() => touch("triage")}
+        error={err("triage")}
         options={[
           { value: "rojo", label: "rojo" },
           { value: "amarillo", label: "amarillo" },
@@ -301,7 +316,17 @@ function PerfilTCE({ f, set, err, touch }: StepProps) {
           <TextField label="Izquierda (mm)" k="tce.izquierda_mm" value={f.tce.izquierda_mm} onChange={(v) => u("izquierda_mm", v)} inputMode="decimal" help="1 a 9" err={err} touch={touch} />
           <TextField label="Derecha (mm)" k="tce.derecha_mm" value={f.tce.derecha_mm} onChange={(v) => u("derecha_mm", v)} inputMode="decimal" help="1 a 9" err={err} touch={touch} />
         </div>
-        <Segmented label="Reactivas" value={f.tce.reactivas} onChange={(v) => u("reactivas", v)} options={SI_NO} />
+        <Segmented
+          label="Reactivas"
+          value={f.tce.reactivas}
+          onChange={(v) => {
+            touch("tce.reactivas");
+            u("reactivas", v);
+          }}
+          onBlur={() => touch("tce.reactivas")}
+          error={err("tce.reactivas")}
+          options={SI_NO}
+        />
       </Section>
       <Section title="Opcionales">
         <Opcional label="Signos de herniación" value={f.tce.herniacion} onChange={(v) => u("herniacion", v)} />
@@ -332,7 +357,17 @@ function PerfilPolitrauma({ f, set, err, touch }: StepProps) {
             </Select>
           )}
         </Field>
-        <Segmented label="Hemorragia activa" value={f.pt.hemorragia} onChange={(v) => u("hemorragia", v)} options={SI_NO} />
+        <Segmented
+          label="Hemorragia activa"
+          value={f.pt.hemorragia}
+          onChange={(v) => {
+            touch("pt.hemorragia");
+            u("hemorragia", v);
+          }}
+          onBlur={() => touch("pt.hemorragia")}
+          error={err("pt.hemorragia")}
+          options={SI_NO}
+        />
       </Section>
       <Section title="Lesiones">
         {f.pt.lesiones.map((l, i) => (
@@ -346,8 +381,8 @@ function PerfilPolitrauma({ f, set, err, touch }: StepProps) {
               )}
             </div>
             <Field label="Región" error={err(`pt.l${i}.region`)}>
-              {({ id, invalid }) => (
-                <Select id={id} invalid={invalid} value={l.region} onChange={(e) => ul(i, "region", e.target.value as RegionLesion)} onBlur={() => touch(`pt.l${i}.region`)}>
+              {({ id, invalid, describedBy }) => (
+                <Select id={id} invalid={invalid} aria-describedby={describedBy} value={l.region} onChange={(e) => ul(i, "region", e.target.value as RegionLesion)} onBlur={() => touch(`pt.l${i}.region`)}>
                   <option value="">Selecciona…</option>
                   {(Object.keys(REGION_LABEL) as RegionLesion[]).map((r) => (
                     <option key={r} value={r}>
@@ -393,7 +428,17 @@ function PerfilInfarto({ f, set, err, touch }: StepProps) {
   return (
     <div className="flex flex-col gap-4">
       <Section title="ECG">
-        <Segmented label="Elevación del ST" value={f.iam.elevacion_st} onChange={(v) => u("elevacion_st", v)} options={SI_NO} />
+        <Segmented
+          label="Elevación del ST"
+          value={f.iam.elevacion_st}
+          onChange={(v) => {
+            touch("iam.elevacion_st");
+            u("elevacion_st", v);
+          }}
+          onBlur={() => touch("iam.elevacion_st")}
+          error={err("iam.elevacion_st")}
+          options={SI_NO}
+        />
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-xs font-medium text-n-900">Derivaciones afectadas</legend>
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -433,7 +478,12 @@ function PerfilInfarto({ f, set, err, touch }: StepProps) {
         <Segmented
           label="Killip"
           value={f.iam.killip}
-          onChange={(v) => u("killip", v)}
+          onChange={(v) => {
+            touch("iam.killip");
+            u("killip", v);
+          }}
+          onBlur={() => touch("iam.killip")}
+          error={err("iam.killip")}
           options={[1, 2, 3, 4].map((k) => ({ value: k, label: ["I", "II", "III", "IV"][k - 1] }))}
         />
         <TextField label="Inicio del dolor (min)" k="iam.inicio_dolor_min" value={f.iam.inicio_dolor_min} onChange={(v) => u("inicio_dolor_min", v)} help="0 a 4320 minutos" inputMode="numeric" err={err} touch={touch} />
@@ -457,7 +507,12 @@ function PerfilIntox({ f, set, err, touch }: StepProps) {
         <Segmented
           label="Subtipo"
           value={f.iq.subtipo}
-          onChange={(v) => u("subtipo", v)}
+          onChange={(v) => {
+            touch("iq.subtipo");
+            u("subtipo", v);
+          }}
+          onBlur={() => touch("iq.subtipo")}
+          error={err("iq.subtipo")}
           options={[
             { value: "intoxicacion", label: "intoxicación" },
             { value: "quemadura", label: "quemadura" },
@@ -466,7 +521,17 @@ function PerfilIntox({ f, set, err, touch }: StepProps) {
         />
         <TextField label={agenteReq ? "Agente" : "Agente (opcional)"} k="iq.agente" value={f.iq.agente} onChange={(v) => u("agente", v)} maxLength={100} err={err} touch={touch} />
         <TextField label={sctReq ? "SCT quemada (%)" : "SCT quemada (%) (opcional)"} k="iq.sct" value={f.iq.sct} onChange={(v) => u("sct", v)} help="0 a 100" inputMode="decimal" err={err} touch={touch} />
-        <Segmented label="Vía aérea comprometida" value={f.iq.via_aerea_comprometida} onChange={(v) => u("via_aerea_comprometida", v)} options={SI_NO} />
+        <Segmented
+          label="Vía aérea comprometida"
+          value={f.iq.via_aerea_comprometida}
+          onChange={(v) => {
+            touch("iq.via_aerea_comprometida");
+            u("via_aerea_comprometida", v);
+          }}
+          onBlur={() => touch("iq.via_aerea_comprometida")}
+          error={err("iq.via_aerea_comprometida")}
+          options={SI_NO}
+        />
       </Section>
       <Section title="Opcionales">
         <Field label="Vía de exposición">
@@ -583,8 +648,8 @@ export function Paso5({
             <div className="grid grid-cols-2 gap-3">
               <TextField label="Dosis" k={`med${i}.dosis`} value={m.dosis} onChange={(v) => um(i, "dosis", v)} maxLength={40} err={err} touch={touch} />
               <Field label="Vía" error={err(`med${i}.via`)}>
-                {({ id, invalid }) => (
-                  <Select id={id} invalid={invalid} value={m.via} onChange={(e) => um(i, "via", e.target.value)} onBlur={() => touch(`med${i}.via`)}>
+                {({ id, invalid, describedBy }) => (
+                  <Select id={id} invalid={invalid} aria-describedby={describedBy} value={m.via} onChange={(e) => um(i, "via", e.target.value)} onBlur={() => touch(`med${i}.via`)}>
                     <option value="">Selecciona…</option>
                     {VIAS_MED.map((v) => (
                       <option key={v.value} value={v.value}>

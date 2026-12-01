@@ -17,28 +17,49 @@ export interface Query<T> {
  */
 export function useQuery<T>(key: string | null, fetcher: () => Promise<T>): Query<T> {
   const [data, setDataState] = useState<T | undefined>(undefined);
+  const [dataKey, setDataKey] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(key !== null);
   const [tick, setTick] = useState(0);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const prevKeyRef = useRef<string | null>(key);
 
   useEffect(() => {
+    const keyChanged = prevKeyRef.current !== key;
+    prevKeyRef.current = key;
+
     if (key === null) {
+      setDataState(undefined);
+      setDataKey(null);
+      setError(null);
+      setErrorKey(null);
       setLoading(false);
       return;
     }
+
+    if (keyChanged) {
+      setDataState(undefined);
+      setDataKey(null);
+    }
+
     let alive = true;
     setLoading(true);
     setError(null);
+    setErrorKey(null);
     fetcherRef
       .current()
       .then((d) => {
-        if (alive) setDataState(d);
+        if (alive) {
+          setDataState(d);
+          setDataKey(key);
+        }
       })
       .catch((e: unknown) => {
         if (!alive) return;
         setError(isApiError(e) ? e : new ApiError(-1, "Error inesperado", null));
+        setErrorKey(key);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -49,9 +70,17 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>): Quer
   }, [key, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  const setData = useCallback((updater: (prev: T | undefined) => T | undefined) => {
-    setDataState((prev) => updater(prev));
-  }, []);
+  const setData = useCallback(
+    (updater: (prev: T | undefined) => T | undefined) => {
+      setDataState((prev) => updater(dataKey === key ? prev : undefined));
+      if (key !== null) setDataKey(key);
+    },
+    [dataKey, key]
+  );
 
-  return { data, error, loading, reload, setData };
+  const visibleData = key !== null && dataKey === key ? data : undefined;
+  const visibleError = key !== null && errorKey === key ? error : null;
+  const visibleLoading = key !== null && (loading || (dataKey !== key && errorKey !== key));
+
+  return { data: visibleData, error: visibleError, loading: visibleLoading, reload, setData };
 }

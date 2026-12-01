@@ -135,9 +135,11 @@ export function CascadaCard({
   hospitalFijo?: number;
   title?: string;
 }) {
-  const [hospitalId, setHospitalId] = useState<number>(hospitalFijo ?? hospitales[0]?.hospital_id ?? 1);
+  const [hospitalId, setHospitalId] = useState<number | null>(hospitalFijo ?? hospitales[0]?.hospital_id ?? null);
+  const selectedHospitalId = hospitalFijo ?? hospitalId ?? hospitales[0]?.hospital_id ?? null;
   const [protocolo, setProtocolo] = useState<ProtocoloCodigo>(hospitalFijo ? "PT-POLITRAUMA" : "PT-TCE");
   const [consulta, setConsulta] = useState<{ h: number; p: ProtocoloCodigo; n: number } | null>(null);
+  const now = useNow(15000);
   const byId = new Map(hospitales.map((h) => [h.hospital_id, h]));
 
   const q = useQuery<CascadeDerivationResponse>(
@@ -156,13 +158,19 @@ export function CascadaCard({
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          setConsulta((c) => ({ h: hospitalFijo ?? hospitalId, p: protocolo, n: (c?.n ?? 0) + 1 }));
+          if (selectedHospitalId === null) return;
+          setConsulta((c) => ({ h: selectedHospitalId, p: protocolo, n: (c?.n ?? 0) + 1 }));
         }}
       >
         {!hospitalFijo && (
           <Field label="Hospital saturado" className="min-w-[200px] flex-1">
             {({ id }) => (
-              <Select id={id} value={hospitalId} onChange={(e) => setHospitalId(Number(e.target.value))}>
+              <Select
+                id={id}
+                value={selectedHospitalId ?? ""}
+                onChange={(e) => setHospitalId(Number(e.target.value))}
+                disabled={hospitales.length === 0}
+              >
                 {hospitales.map((h) => (
                   <option key={h.hospital_id} value={h.hospital_id}>
                     {hospitalLabel(h)}
@@ -183,7 +191,7 @@ export function CascadaCard({
             </Select>
           )}
         </Field>
-        <Button type="submit" loading={q.loading} className="max-lg:w-full lg:ml-auto">
+        <Button type="submit" loading={q.loading} disabled={selectedHospitalId === null} className="max-lg:w-full lg:ml-auto">
           Buscar derivación
         </Button>
       </form>
@@ -236,7 +244,7 @@ export function CascadaCard({
                 </Table>
                 <p className="text-xs text-n-700">
                   Recurso crítico: {RECURSO_LABEL[data.recurso_critico]} · Orden: viables primero, luego por ETA.
-                  {data.data_vintage && ` Dato más antiguo: ${formatHace(data.data_vintage)}.`}
+                  {data.data_vintage && ` Dato más antiguo: ${formatHace(data.data_vintage, now)}.`}
                 </p>
               </>
             )
