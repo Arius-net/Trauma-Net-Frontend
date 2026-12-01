@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { formatFecha } from "@/lib/format";
 import { ESTADOS_FRAP, INCIDENTE_LABEL, TIPOS_INCIDENTE } from "@/lib/labels";
 import { useQuery } from "@/lib/useQuery";
+import { useRealtimeEvents } from "@/lib/useRealtimeEvents";
 import type { EstadoFrap, TipoIncidente } from "@/types/api";
 
 const LIMITES = [10, 25, 50, 100, 200];
@@ -34,6 +35,21 @@ function Lista() {
 
   const q = useQuery(`exp:${estado}:${tipo}:${limit}`, () =>
     api.expedientes({ estado_frap: estado || undefined, tipo_incidente: tipo || undefined, limit })
+  );
+
+  useRealtimeEvents(
+    (ev) => {
+      if (ev.type === "connected") return;
+      if (
+        ev.type.startsWith("dispatch.") ||
+        ev.type.startsWith("reservation.") ||
+        ev.type === "capacity.updated" ||
+        ev.type === "tramo.updated"
+      ) {
+        q.silentReload();
+      }
+    },
+    { onPoll: () => q.silentReload() }
   );
 
   return (

@@ -5,7 +5,7 @@
  * GET /network/hospitals · PATCH /network/tramos/{id} · GET /network/cascade
  * GET /hospitals/{id}/reservas · POST /reservas/{id}/confirm · POST /reservas/expire-overdue
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import {
@@ -23,6 +23,7 @@ import { api } from "@/lib/api";
 import { formatHace } from "@/lib/format";
 import { RECURSO_LABEL, zonaLabel } from "@/lib/labels";
 import { useQuery } from "@/lib/useQuery";
+import { useRealtimeEvents } from "@/lib/useRealtimeEvents";
 import type { HospitalRedItem, TipoRecurso } from "@/types/api";
 
 const COLUMNAS: TipoRecurso[] = ["cama_uci", "quirofano", "sala_choque"];
@@ -38,7 +39,29 @@ export default function CrumPage() {
 function Consola() {
   const router = useRouter();
   const red = useQuery("red", () => api.networkHospitals());
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const now = useNow(1000);
+
+  useRealtimeEvents(
+    (ev) => {
+      if (ev.type === "connected") return;
+      if (
+        ev.type.startsWith("dispatch.") ||
+        ev.type.startsWith("reservation.") ||
+        ev.type === "capacity.updated" ||
+        ev.type === "tramo.updated"
+      ) {
+        red.silentReload();
+        setRefreshSignal((n) => n + 1);
+      }
+    },
+    {
+      onPoll: () => {
+        red.silentReload();
+        setRefreshSignal((n) => n + 1);
+      },
+    }
+  );
 
   return (
     <>
@@ -66,10 +89,14 @@ function Consola() {
         {red.data && (
           <>
             <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-              <EstadoViaCard hospitales={red.data.hospitales} onChanged={red.reload} />
-              <CascadaCard hospitales={red.data.hospitales} />
+              <EstadoViaCard hospitales={red.data.hospitales} onChanged={red.silentReload} />
+              <CascadaCard hospitales={red.data.hospitales} refreshSignal={refreshSignal} />
             </div>
-            <ReservasCrum hospitales={red.data.hospitales} onChanged={red.reload} />
+            <ReservasCrum
+              hospitales={red.data.hospitales}
+              onChanged={red.silentReload}
+              refreshSignal={refreshSignal}
+            />
           </>
         )}
 
@@ -124,13 +151,22 @@ function RedTable({ hospitales }: { hospitales: HospitalRedItem[] }) {
 function ReservasCrum({
   hospitales,
   onChanged,
+  refreshSignal,
 }: {
   hospitales: HospitalRedItem[];
   onChanged: () => void;
+  refreshSignal: number;
 }) {
   const [hospitalId, setHospitalId] = useState<number | null>(hospitales[0]?.hospital_id ?? null);
   const selectedId = hospitalId ?? hospitales[0]?.hospital_id ?? null;
   const reservas = useQuery(selectedId !== null ? `reservas:${selectedId}` : null, () => api.reservas(selectedId!));
+
+  useEffect(() => {
+    if (refreshSignal > 0 && selectedId !== null) {
+      reservas.silentReload();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSignal]);
 
   return (
     <Card

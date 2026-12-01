@@ -129,11 +129,14 @@ export function CascadaCard({
   hospitales,
   hospitalFijo,
   title = "Derivación en cascada (Decisión 2)",
+  refreshSignal = 0,
 }: {
   hospitales: HospitalRedItem[];
   /** Si se da, el hospital saturado es este (Jefe de Urgencias). */
   hospitalFijo?: number;
   title?: string;
+  /** Incrementar para re-consultar silenciosamente si hay una derivación abierta. */
+  refreshSignal?: number;
 }) {
   const [hospitalId, setHospitalId] = useState<number | null>(hospitalFijo ?? hospitales[0]?.hospital_id ?? null);
   const selectedHospitalId = hospitalFijo ?? hospitalId ?? hospitales[0]?.hospital_id ?? null;
@@ -146,6 +149,13 @@ export function CascadaCard({
     consulta ? `cascada:${consulta.h}:${consulta.p}:${consulta.n}` : null,
     () => api.cascade(consulta!.h, consulta!.p)
   );
+
+  useEffect(() => {
+    if (refreshSignal > 0 && consulta !== null) {
+      q.silentReload();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSignal]);
 
   return (
     <Card title={title} className="flex-1">

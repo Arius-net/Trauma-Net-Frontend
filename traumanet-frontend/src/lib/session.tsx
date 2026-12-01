@@ -22,6 +22,7 @@ interface StoredSession {
 
 interface SessionCtx {
   user: UserProfile | null;
+  token: string | null;
   ready: boolean;
   login: (nombre_usuario: string, password: string) => Promise<UserProfile>;
   logout: () => void;
@@ -126,7 +127,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [clear, router]);
 
   const value = useMemo(
-    () => ({ user: session?.user ?? null, ready, login, logout }),
+    () => ({ user: session?.user ?? null, token: session?.token ?? null, ready, login, logout }),
     [session, ready, login, logout]
   );
 

@@ -6,11 +6,12 @@
  * Alternativas y descartados son solo informativos: no hay «ver otra opción» ni reevaluación.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { AlertTriangle, Clock } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { leerResultado, type ResultadoGuardado } from "@/components/despacho/store";
 import { hospitalLabel, useNow } from "@/components/hospital";
+import { useNotify } from "@/components/Notifications";
 import { EmptyState } from "@/components/states";
 import {
   Alert,
@@ -30,7 +31,13 @@ import { formatCuentaRegresiva, formatEta, formatNumero, formatSegundos } from "
 import { RECURSO_LABEL, VIA_LABEL, zonaLabel } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import { useQuery } from "@/lib/useQuery";
-import type { DispatchEvaluateResponse, HospitalDescartado, HospitalRedItem } from "@/types/api";
+import { useRealtimeEvents } from "@/lib/useRealtimeEvents";
+import type {
+  DispatchEvaluateResponse,
+  ExpedienteFRAPResponse,
+  HospitalDescartado,
+  HospitalRedItem,
+} from "@/types/api";
 
 export default function ResultadoPage() {
   return (
@@ -47,6 +54,31 @@ function Resultado() {
   const [r, setR] = useState<ResultadoGuardado | null | undefined>(undefined);
   const red = useQuery("red", () => api.networkHospitals());
   useEffect(() => setR(leerResultado()), []);
+
+  const frapId = r?.respuesta.frap_id ?? null;
+  const trasladoId = r?.respuesta.reserva?.traslado_id ?? null;
+  const reservaId = r?.respuesta.reserva?.reserva_id ?? null;
+  const expediente = useQuery(frapId ? `resultado-exp:${frapId}` : null, () => api.expediente(frapId!));
+
+  useRealtimeEvents(
+    (ev) => {
+      if (!frapId || ev.type === "connected") return;
+      const d = ev.data ?? {};
+      const coincideFrap = d.frap_id === frapId;
+      const coincideReserva =
+        (reservaId !== null && d.reserva_id === reservaId) ||
+        (trasladoId !== null && d.traslado_id === trasladoId);
+      if (
+        ev.type === "reservation.confirmed" ||
+        ev.type === "reservation.expired" ||
+        coincideFrap ||
+        coincideReserva
+      ) {
+        expediente.silentReload();
+      }
+    },
+    { enabled: frapId !== null, onPoll: () => expediente.silentReload() }
+  );
 
   if (r === undefined) return null;
   if (r === null) {
@@ -66,9 +98,9 @@ function Resultado() {
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-4 py-6 sm:gap-5">
       {r.respuesta.estado_despacho === "asignado" && r.respuesta.hospital_asignado ? (
-        <Asignado r={r} hospitales={hospitales} />
+        <Asignado r={r} hospitales={hospitales} expediente={expediente.data} />
       ) : (
-        <SinAsignacion r={r} hospitales={hospitales} />
+        <SinAsignacion r={r} hospitales={hospitales} expediente={expediente.data} />
       )}
       <AvisoOficial>{r.respuesta.decision_support_notice}</AvisoOficial>
     </div>
@@ -87,22 +119,56 @@ function nombreCorto(id: number, nombre: string, hospitales: HospitalRedItem[]) 
   return hospitalLabel(hospitales.find((h) => h.hospital_id === id), nombre);
 }
 
-function Asignado({ r, hospitales }: { r: ResultadoGuardado; hospitales: HospitalRedItem[] }) {
+function Asignado({
+  r,
+  hospitales,
+  expediente,
+}: {
+  r: ResultadoGuardado;
+  hospitales: HospitalRedItem[];
+  expediente?: ExpedienteFRAPResponse;
+}) {
   const { user } = useSession();
+  const notify = useNotify();
   const res = r.respuesta;
   const h = res.hospital_asignado!;
   const reserva = res.reserva;
   const inc = res.incertidumbre_ruta;
   const now = useNow(1000);
-  const restanteMs = reserva ? new Date(reserva.expira_en).getTime() - now : 0;
-  const vencida = !!reserva && restanteMs <= 0;
-  const recurso = reserva?.tipo_recurso ?? res.recurso_critico;
+
+  const reservaViva =
+    expediente?.traslado?.reservas.find((x) => x.reserva_id === reserva?.reserva_id) ??
+    expediente?.traslado?.reservas[0];
+  const estadoReserva = reservaViva?.estado ?? reserva?.estado ?? null;
+  const confirmada = estadoReserva === "confirmada";
+  const expirada = estadoReserva === "expirada";
+  const cerrada = estadoReserva === "consumida" || estadoReserva === "liberada";
+  const activa = !confirmada && !expirada && !cerrada;
+
+  const prevEstadoRef = useRef<string | null>(estadoReserva);
+  useEffect(() => {
+    const prev = prevEstadoRef.current;
+    prevEstadoRef.current = estadoReserva;
+    if (prev && prev !== estadoReserva) {
+      if (estadoReserva === "confirmada") {
+        notify("Reserva confirmada", `${h.nombre} confirmó la recepción. La reserva ya no expira por TTL.`);
+      } else if (estadoReserva === "expirada") {
+        notify("Reserva expirada", "El tiempo de la reserva venció y el recurso fue liberado.");
+      }
+    }
+  }, [estadoReserva, h.nombre, notify]);
+
+  const expiraEn = reservaViva?.expira_en ?? reserva?.expira_en;
+  const restanteMs = activa && expiraEn ? new Date(expiraEn).getTime() - now : 0;
+  const vencida = expirada || (activa && !!expiraEn && restanteMs <= 0);
+  const recurso = reservaViva?.tipo_recurso ?? reserva?.tipo_recurso ?? res.recurso_critico;
+  const pacienteLabel = expediente?.frap.paciente_sintetico?.id_sintetico || r.paciente;
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-cond text-2xl font-bold leading-[30px] text-n-900">
-          Propuesta de destino para <span className="whitespace-nowrap font-mono text-[22px]">{r.paciente}</span>
+          Propuesta de destino para <span className="whitespace-nowrap font-mono text-[22px]">{pacienteLabel}</span>
         </h1>
         <Frescura r={r} />
       </div>
@@ -110,7 +176,13 @@ function Asignado({ r, hospitales }: { r: ResultadoGuardado; hospitales: Hospita
       <section className="flex flex-col gap-5 rounded-lg border-2 border-accent bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-xs font-semibold text-link">Propuesta · reserva temporal</p>
+            <p className="text-xs font-semibold text-link">
+              {confirmada
+                ? "Destino confirmado · reserva asegurada"
+                : vencida
+                  ? "Reserva vencida · requiere coordinación"
+                  : "Propuesta · reserva temporal"}
+            </p>
             <h2 className="font-cond text-xl font-semibold leading-[26px] text-n-900">{h.nombre}</h2>
             <p className="text-xs text-n-700">
               {h.municipio} · zona {zonaLabel(h.zona)} · nivel de atención {h.nivel_atencion}
@@ -118,7 +190,7 @@ function Asignado({ r, hospitales }: { r: ResultadoGuardado; hospitales: Hospita
           </div>
           <div className="flex items-center gap-2">
             <TriageText nivel={r.triage} withPrefix className="text-sm" />
-            <StatusBadge>{res.estado_despacho}</StatusBadge>
+            <StatusBadge>{confirmada ? "confirmada" : expirada ? "expirada" : res.estado_despacho}</StatusBadge>
           </div>
         </div>
 
@@ -134,13 +206,31 @@ function Asignado({ r, hospitales }: { r: ResultadoGuardado; hospitales: Hospita
           />
           <Kpi
             label="Recurso reservado"
-            value={recurso ? `${RECURSO_LABEL[recurso]} × ${reserva?.cantidad ?? 1}` : "—"}
+            value={recurso ? `${RECURSO_LABEL[recurso]} × ${reservaViva?.cantidad ?? reserva?.cantidad ?? 1}` : "—"}
             sub={`Disponibles: ${h.recurso_disponible_antes} → ${h.recurso_disponible_despues}`}
           />
           <Kpi
-            label="Reserva vence en"
-            value={<span aria-live="off">{reserva ? formatCuentaRegresiva(restanteMs) : "—"}</span>}
-            sub={reserva ? `TTL de ${reserva.ttl_minutos} min` : undefined}
+            label={confirmada || vencida || cerrada ? "Estado de la reserva" : "Reserva vence en"}
+            value={
+              confirmada ? (
+                "Confirmada"
+              ) : expirada ? (
+                "Expirada"
+              ) : cerrada ? (
+                estadoReserva
+              ) : (
+                <span aria-live="off">{expiraEn ? formatCuentaRegresiva(restanteMs) : "—"}</span>
+              )
+            }
+            sub={
+              confirmada
+                ? "Ya no expira por TTL"
+                : vencida
+                  ? "Tiempo agotado · recurso liberado"
+                  : reserva
+                    ? `TTL de ${reserva.ttl_minutos} min`
+                    : undefined
+            }
           />
         </div>
 
@@ -156,16 +246,26 @@ function Asignado({ r, hospitales }: { r: ResultadoGuardado; hospitales: Hospita
           </Alert>
         )}
 
-        <Alert
-          icon={<Clock className="size-5" aria-hidden />}
-          title={vencida ? "La reserva venció" : "La reserva todavía no está confirmada"}
-        >
-          {vencida
-            ? "Si nadie la confirmó a tiempo, el sistema la libera sola. Consulta el expediente para ver su estado."
-            : user?.rol === "CRUM"
-              ? "Confírmala en Consola CRUM › Reservas del hospital antes de que venza; si no, se libera sola."
-              : "El CRUM o la Jefatura de Urgencias deben confirmarla antes de que venza; si no, se libera sola. Tú no puedes confirmarla desde aquí."}
-        </Alert>
+        {confirmada ? (
+          <Alert
+            icon={<CheckCircle2 className="size-5" aria-hidden />}
+            title="Reserva confirmada"
+            role="status"
+          >
+            El CRUM o la Jefatura de Urgencias confirmaron la reserva del recurso. Ya no expira por TTL.
+          </Alert>
+        ) : (
+          <Alert
+            icon={<Clock className="size-5" aria-hidden />}
+            title={vencida ? "La reserva venció" : "La reserva todavía no está confirmada"}
+          >
+            {vencida
+              ? "Si nadie la confirmó a tiempo, el sistema la libera sola. Consulta el expediente para ver su estado."
+              : user?.rol === "CRUM"
+                ? "Confírmala en Consola CRUM › Reservas del hospital antes de que venza; si no, se libera sola."
+                : "El CRUM o la Jefatura de Urgencias deben confirmarla antes de que venza; si no, se libera sola. Tú no puedes confirmarla desde aquí."}
+          </Alert>
+        )}
 
         <div>
           <Link href={`/expedientes/${res.frap_id}`} className={linkBtn}>
@@ -209,17 +309,27 @@ function Asignado({ r, hospitales }: { r: ResultadoGuardado; hospitales: Hospita
   );
 }
 
-function SinAsignacion({ r, hospitales }: { r: ResultadoGuardado; hospitales: HospitalRedItem[] }) {
+function SinAsignacion({
+  r,
+  hospitales,
+  expediente,
+}: {
+  r: ResultadoGuardado;
+  hospitales: HospitalRedItem[];
+  expediente?: ExpedienteFRAPResponse;
+}) {
   const res: DispatchEvaluateResponse = r.respuesta;
+  const pacienteLabel = expediente?.frap.paciente_sintetico?.id_sintetico || r.paciente;
+  const estadoActual = expediente?.frap.estado_frap ?? "sin asignación";
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-cond text-2xl font-bold leading-[30px] text-n-900">
-          Sin asignación para <span className="whitespace-nowrap font-mono text-[22px]">{r.paciente}</span>
+          Sin asignación para <span className="whitespace-nowrap font-mono text-[22px]">{pacienteLabel}</span>
         </h1>
         <div className="flex items-center gap-2">
           <Frescura r={r} />
-          <StatusBadge>sin asignación</StatusBadge>
+          <StatusBadge>{estadoActual}</StatusBadge>
         </div>
       </div>
 

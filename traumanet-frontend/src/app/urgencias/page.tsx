@@ -16,6 +16,7 @@ import { formatRestante } from "@/lib/format";
 import { RECURSO_LABEL, TIPOS_RECURSO } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import { useQuery } from "@/lib/useQuery";
+import { useRealtimeEvents } from "@/lib/useRealtimeEvents";
 import type { HospitalCapacityResponse, RecursoResumen, ReservaHospitalItem, TipoRecurso } from "@/types/api";
 
 export default function UrgenciasPage() {
@@ -40,7 +41,44 @@ function Panel() {
 
   const capacidad = useQuery(hospitalId !== null ? `cap:${hospitalId}` : null, () => api.capacity(hospitalId!));
   const reservas = useQuery(hospitalId !== null ? `res:${hospitalId}` : null, () => api.reservas(hospitalId!));
+  const [cascadeSignal, setCascadeSignal] = useState(0);
   const now = useNow(15000);
+
+  useRealtimeEvents(
+    (ev) => {
+      if (ev.type === "connected" || hospitalId === null) return;
+      const evHosp = typeof ev.data?.hospital_id === "number" ? ev.data.hospital_id : null;
+      const afectaMiHospital = evHosp === null || evHosp === hospitalId;
+      if (
+        (ev.type === "dispatch.assigned" ||
+          ev.type === "reservation.confirmed" ||
+          ev.type === "reservation.expired" ||
+          ev.type === "capacity.updated") &&
+        afectaMiHospital
+      ) {
+        capacidad.silentReload();
+        reservas.silentReload();
+      }
+      if (
+        ev.type === "dispatch.assigned" ||
+        ev.type === "reservation.confirmed" ||
+        ev.type === "reservation.expired" ||
+        ev.type === "capacity.updated" ||
+        ev.type === "tramo.updated"
+      ) {
+        red.silentReload();
+        setCascadeSignal((n) => n + 1);
+      }
+    },
+    {
+      enabled: hospitalId !== null,
+      onPoll: () => {
+        capacidad.silentReload();
+        reservas.silentReload();
+        setCascadeSignal((n) => n + 1);
+      },
+    }
+  );
 
   const hospital = red.data?.hospitales.find((h) => h.hospital_id === hospitalId);
   const subtitulo = hospital
@@ -140,6 +178,7 @@ function Panel() {
               hospitales={red.data.hospitales}
               hospitalFijo={hospitalId}
               title="Derivación en cascada desde este hospital"
+              refreshSignal={cascadeSignal}
             />
           )}
         </div>

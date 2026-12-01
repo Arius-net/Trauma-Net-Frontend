@@ -9,6 +9,8 @@ export interface Query<T> {
   error: ApiError | null;
   loading: boolean;
   reload: () => void;
+  /** Re-consulta en segundo plano sin activar `loading` ni parpadear esqueletos/spinners. */
+  silentReload: () => void;
   setData: (updater: (prev: T | undefined) => T | undefined) => void;
 }
 
@@ -25,6 +27,18 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>): Quer
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
   const prevKeyRef = useRef<string | null>(key);
+  const activeKeyRef = useRef<string | null>(key);
+  activeKeyRef.current = key;
+  const mountedRef = useRef(true);
+  const silentInFlightRef = useRef(false);
+  const silentQueuedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const keyChanged = prevKeyRef.current !== key;
@@ -70,6 +84,38 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>): Quer
   }, [key, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+
+  const silentReload = useCallback(() => {
+    const targetKey = activeKeyRef.current;
+    if (targetKey === null) return;
+    if (silentInFlightRef.current) {
+      silentQueuedRef.current = true;
+      return;
+    }
+    silentInFlightRef.current = true;
+    fetcherRef
+      .current()
+      .then((d) => {
+        if (!mountedRef.current || activeKeyRef.current !== targetKey) return;
+        setDataState(d);
+        setDataKey(targetKey);
+        setError(null);
+        setErrorKey(null);
+      })
+      .catch(() => {
+        /* Error transitorio en refresco silencioso: conserva los datos visibles actuales. */
+      })
+      .finally(() => {
+        silentInFlightRef.current = false;
+        if (silentQueuedRef.current) {
+          silentQueuedRef.current = false;
+          if (mountedRef.current && activeKeyRef.current === targetKey) {
+            silentReload();
+          }
+        }
+      });
+  }, []);
+
   const setData = useCallback(
     (updater: (prev: T | undefined) => T | undefined) => {
       setDataState((prev) => updater(dataKey === key ? prev : undefined));
@@ -82,5 +128,5 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>): Quer
   const visibleError = key !== null && errorKey === key ? error : null;
   const visibleLoading = key !== null && (loading || (dataKey !== key && errorKey !== key));
 
-  return { data: visibleData, error: visibleError, loading: visibleLoading, reload, setData };
+  return { data: visibleData, error: visibleError, loading: visibleLoading, reload, silentReload, setData };
 }

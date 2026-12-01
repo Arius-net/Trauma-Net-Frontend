@@ -32,6 +32,7 @@ import {
   VIA_LABEL,
 } from "@/lib/labels";
 import { useQuery } from "@/lib/useQuery";
+import { useRealtimeEvents } from "@/lib/useRealtimeEvents";
 import type { FrapDocumento, PerfilClinico, TrasladoExpediente } from "@/types/api";
 
 export default function ExpedienteDetallePage() {
@@ -56,6 +57,25 @@ function Detalle() {
   const q = useQuery(`expediente:${frapId}`, () => api.expediente(frapId));
   const red = useQuery("red", () => api.networkHospitals());
   const hosp = (id: number | undefined) => red.data?.hospitales.find((h) => h.hospital_id === id);
+
+  useRealtimeEvents(
+    (ev) => {
+      if (ev.type === "connected") return;
+      const d = ev.data ?? {};
+      const trasladoId = q.data?.traslado?.traslado_id;
+      const coincideFrap = d.frap_id === frapId;
+      const coincideTraslado = trasladoId != null && d.traslado_id === trasladoId;
+      if (
+        ev.type === "reservation.confirmed" ||
+        ev.type === "reservation.expired" ||
+        coincideFrap ||
+        coincideTraslado
+      ) {
+        q.silentReload();
+      }
+    },
+    { onPoll: () => q.silentReload() }
+  );
 
   const f = q.data?.frap;
   const subtitulo = f
