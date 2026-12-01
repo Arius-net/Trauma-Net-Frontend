@@ -141,6 +141,218 @@ export function initialForm(): FormState {
   };
 }
 
+/* ---------- Coordenadas de referencia del corredor (espejo del backend) ---------- */
+const COORDENADAS_CORREDOR: Record<string, [number, number]> = {
+  "tuxtla gutierrez": [16.753, -93.115],
+  "chiapa de corzo": [16.7069, -93.015],
+  berriozabal: [16.8, -93.273],
+  ocozocoautla: [16.762, -93.374],
+  "san cristobal de las casas": [16.737, -92.6376],
+  teopisca: [16.54, -92.473],
+  oxchuc: [16.786, -92.343],
+  "comitan de dominguez": [16.251, -92.134],
+  "las margaritas": [16.314, -91.981],
+  "la trinitaria": [16.118, -92.049],
+};
+
+function normalizarTexto(s: string): string {
+  return s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** Estima las coordenadas que el backend autogenerará para un municipio dado. */
+export function resolveMunicipioCoords(municipio: string): [number, number] | null {
+  const norm = normalizarTexto(municipio);
+  if (norm.length < 2) return null;
+  for (const [clave, coords] of Object.entries(COORDENADAS_CORREDOR)) {
+    if (clave.includes(norm) || norm.includes(clave)) return coords;
+  }
+  if (norm.includes("comitan")) return [16.251, -92.134];
+  if (norm.includes("cristobal") || norm.includes("teopisca") || norm.includes("oxchuc")) {
+    return [16.737, -92.6376];
+  }
+  return [16.753, -93.115];
+}
+
+/* ---------- Presets rápidos de prueba ---------- */
+export interface DespachoPreset {
+  id: "politrauma" | "infarto_agudo" | "tce" | "quemadura";
+  label: string;
+  zona: string;
+  protocolo: string;
+  resumen: string;
+  crear: () => FormState;
+}
+
+export const DESPACHO_PRESETS: DespachoPreset[] = [
+  {
+    id: "politrauma",
+    label: "Politrauma",
+    zona: "San Cristóbal",
+    protocolo: "PT-POLITRAUMA",
+    resumen: "Colisión vehicular · hemorragia activa · tórax/abdomen",
+    crear: () => ({
+      ...initialForm(),
+      sexo: "M",
+      grupo_edad: "adulto",
+      triage: "rojo",
+      municipio: "San Cristóbal de Las Casas",
+      referencia: "Tramo carretero San Cristóbal, km 44",
+      mediciones: [
+        {
+          medido_en: new Date().toISOString(),
+          fc: "122",
+          fr: "26",
+          ta_sistolica: "88",
+          ta_diastolica: "54",
+          spo2: "90",
+          temperatura_c: "36.2",
+          glucosa_mgdl: "",
+        },
+      ],
+      tipo: "politrauma",
+      pt: {
+        mecanismo: "colision_vehicular",
+        lesiones: [
+          { region: "torax", tipo_lesion: "neumotorax", ais: "4" },
+          { region: "abdomen", tipo_lesion: "trauma cerrado", ais: "3" },
+        ],
+        hemorragia: true,
+        torniquete: false,
+        quirofano: true,
+        iss: "25",
+      },
+      ambulancia_id: "6",
+      notas: "Preset de prueba: politrauma con hemorragia activa y lesiones en tórax y abdomen.",
+    }),
+  },
+  {
+    id: "infarto_agudo",
+    label: "Infarto Agudo",
+    zona: "Tuxtla",
+    protocolo: "PT-IAM",
+    resumen: "ST elevado V1–V4 · Killip II · 65 min de dolor",
+    crear: () => ({
+      ...initialForm(),
+      sexo: "M",
+      grupo_edad: "adulto_mayor",
+      triage: "rojo",
+      municipio: "Tuxtla Gutiérrez",
+      referencia: "Boulevard Belisario Domínguez, Tuxtla Gutiérrez",
+      mediciones: [
+        {
+          medido_en: new Date().toISOString(),
+          fc: "108",
+          fr: "22",
+          ta_sistolica: "148",
+          ta_diastolica: "90",
+          spo2: "93",
+          temperatura_c: "36.6",
+          glucosa_mgdl: "145",
+        },
+      ],
+      tipo: "infarto_agudo",
+      iam: {
+        elevacion_st: true,
+        derivaciones: ["V1", "V2", "V3", "V4"],
+        ritmo: "sinusal",
+        killip: 2,
+        inicio_dolor_min: "65",
+        trombolisis: false,
+        troponina: true,
+      },
+      ambulancia_id: "1",
+      notas: "Preset de prueba: IAM con elevación del ST en V1–V4, Killip II, 65 min de dolor.",
+    }),
+  },
+  {
+    id: "tce",
+    label: "TCE Grave",
+    zona: "Comitán",
+    protocolo: "PT-TCE",
+    resumen: "Glasgow 8 (2+2+4) · anisocoria no reactiva · herniación",
+    crear: () => ({
+      ...initialForm(),
+      sexo: "M",
+      grupo_edad: "adulto",
+      triage: "rojo",
+      municipio: "Comitán de Domínguez",
+      referencia: "Carretera Panamericana, salida norte de Comitán",
+      mediciones: [
+        {
+          medido_en: new Date().toISOString(),
+          fc: "96",
+          fr: "24",
+          ta_sistolica: "152",
+          ta_diastolica: "94",
+          spo2: "91",
+          temperatura_c: "36.5",
+          glucosa_mgdl: "",
+        },
+      ],
+      tipo: "trauma_craneoencefalico",
+      tce: {
+        ocular: "2",
+        verbal: "2",
+        motor: "4",
+        izquierda_mm: "5",
+        derecha_mm: "3",
+        reactivas: false,
+        herniacion: true,
+        via_aerea: true,
+        anticoagulado: false,
+        convulsiones: false,
+      },
+      ambulancia_id: "9",
+      notas: "Preset de prueba: TCE grave Glasgow 8 con pupilas anisocóricas no reactivas y signos de herniación.",
+    }),
+  },
+  {
+    id: "quemadura",
+    label: "Quemadura Grave",
+    zona: "San Cristóbal",
+    protocolo: "PT-INTOX-QUEM",
+    resumen: "Quemadura 32 % SCT · grado 2 · vía aérea comprometida",
+    crear: () => ({
+      ...initialForm(),
+      sexo: "F",
+      grupo_edad: "adulto",
+      triage: "rojo",
+      municipio: "San Cristóbal de Las Casas",
+      referencia: "Zona centro, San Cristóbal de Las Casas",
+      mediciones: [
+        {
+          medido_en: new Date().toISOString(),
+          fc: "126",
+          fr: "28",
+          ta_sistolica: "94",
+          ta_diastolica: "60",
+          spo2: "89",
+          temperatura_c: "36.8",
+          glucosa_mgdl: "",
+        },
+      ],
+      tipo: "intoxicacion_quemaduras",
+      iq: {
+        subtipo: "quemadura",
+        agente: "",
+        via_exposicion: "inhalada",
+        sct: "32",
+        grado: "2",
+        lesion_inhalatoria: true,
+        via_aerea_comprometida: true,
+        descontaminacion: true,
+        antidoto: "",
+      },
+      ambulancia_id: "6",
+      notas: "Preset de prueba: quemadura grave 32 % SCT grado 2 con vía aérea comprometida.",
+    }),
+  },
+];
+
 /* ---------- Validadores ---------- */
 export type Errors = Record<string, string>;
 
@@ -183,15 +395,18 @@ function maxLen(errors: Errors, key: string, v: string, max: number) {
 export function validarPaso(paso: number, f: FormState, esCrum: boolean): Errors {
   const e: Errors = {};
   if (paso === 1) {
-    if (!ID_RE.test(f.id_sintetico)) e.id_sintetico = "Formato: SYN- seguido de 6 a 12 caracteres (A–Z, 0–9)";
+    const idTrim = f.id_sintetico.trim();
+    if (idTrim !== "" && !ID_RE.test(idTrim)) {
+      e.id_sintetico = "Formato: SYN- seguido de 6 a 12 caracteres (A–Z, 0–9)";
+    }
     req(e, "sexo", f.sexo);
     req(e, "grupo_edad", f.grupo_edad);
     req(e, "triage", f.triage);
     const m = f.municipio.trim();
     if (m.length < 2) e.municipio = "Mínimo 2 caracteres";
     maxLen(e, "municipio", m, 80);
-    num(e, "latitud", f.latitud, -90, 90);
-    num(e, "longitud", f.longitud, -180, 180);
+    num(e, "latitud", f.latitud, -90, 90, false);
+    num(e, "longitud", f.longitud, -180, 180, false);
     maxLen(e, "referencia", f.referencia, 200);
   }
   if (paso === 2) {
@@ -264,6 +479,13 @@ export function validarPaso(paso: number, f: FormState, esCrum: boolean): Errors
     if (esCrum) int(e, "ttl_minutos", f.ttl_minutos, 1, 120);
   }
   return e;
+}
+
+export function todosLosPasosValidos(f: FormState, esCrum: boolean): boolean {
+  for (let p = 1; p <= 5; p++) {
+    if (Object.keys(validarPaso(p, f, esCrum)).length > 0) return false;
+  }
+  return true;
 }
 
 export function glasgowTotal(f: FormState): number | null {
@@ -360,14 +582,14 @@ export function buildRequest(f: FormState, esCrum: boolean): DispatchEvaluateReq
     tipo_incidente: tipo,
     protocolo_codigo: PROTOCOLO_POR_INCIDENTE[tipo],
     paciente_sintetico: {
-      id_sintetico: f.id_sintetico,
+      id_sintetico: opt(f.id_sintetico.trim()),
       sexo: f.sexo as PacienteSintetico["sexo"],
       grupo_edad: f.grupo_edad as PacienteSintetico["grupo_edad"],
     },
     ubicacion_escena: {
       municipio: f.municipio.trim(),
-      latitud: parseNum(f.latitud) as number,
-      longitud: parseNum(f.longitud) as number,
+      latitud: optNum(f.latitud),
+      longitud: optNum(f.longitud),
       referencia: opt(f.referencia.trim()),
     },
     triage: { nivel: f.triage as NivelTriage, evaluado_en: new Date().toISOString() },

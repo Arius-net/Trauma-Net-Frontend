@@ -13,7 +13,7 @@ import {
   TIPOS_INCIDENTE,
 } from "@/lib/labels";
 import type { Derivacion, HospitalRedItem, MecanismoLesion, RegionLesion, RitmoEcg, ViaMedicamento } from "@/types/api";
-import { glasgowTotal, nuevaMedicion, type FormState, type SiNo } from "./form";
+import { glasgowTotal, nuevaMedicion, resolveMunicipioCoords, type FormState, type SiNo } from "./form";
 
 export interface StepProps {
   f: FormState;
@@ -90,15 +90,16 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 
 /* ---------- Paso 1: paciente y escena ---------- */
 export function Paso1({ f, set, err, touch }: StepProps) {
+  const coordsAuto = resolveMunicipioCoords(f.municipio);
   return (
     <div className="flex flex-col gap-4">
       <TextField
-        label="id_sintetico"
+        label="ID sintético (opcional · auto)"
         k="id_sintetico"
         value={f.id_sintetico}
         onChange={(v) => set((s) => ({ ...s, id_sintetico: v.toUpperCase().replace(/\s/g, "") }))}
-        help="SYN- seguido de 6 a 12 caracteres (A–Z, 0–9)"
-        placeholder="SYN-48KD2M"
+        help="Si se deja vacío, el servidor genera SYN-XXXXXXXX automáticamente. Editable: SYN- + 6 a 12 caracteres (A–Z, 0–9)."
+        placeholder="Auto (generado al enviar)"
         autoCapitalize="characters"
         maxLength={16}
         err={err}
@@ -161,26 +162,37 @@ export function Paso1({ f, set, err, touch }: StepProps) {
       />
       <div className="grid grid-cols-2 gap-3">
         <TextField
-          label="Latitud"
+          label="Latitud (opcional · auto)"
           k="latitud"
           value={f.latitud}
           onChange={(v) => set((s) => ({ ...s, latitud: v }))}
-          help="−90 a 90"
+          placeholder={coordsAuto ? `Auto: ${coordsAuto[0].toFixed(4)}` : "Auto según municipio"}
+          help="Editable · −90 a 90"
           inputMode="decimal"
           err={err}
           touch={touch}
         />
         <TextField
-          label="Longitud"
+          label="Longitud (opcional · auto)"
           k="longitud"
           value={f.longitud}
           onChange={(v) => set((s) => ({ ...s, longitud: v }))}
-          help="−180 a 180"
+          placeholder={coordsAuto ? `Auto: ${coordsAuto[1].toFixed(4)}` : "Auto según municipio"}
+          help="Editable · −180 a 180"
           inputMode="decimal"
           err={err}
           touch={touch}
         />
       </div>
+      {coordsAuto && (!f.latitud.trim() || !f.longitud.trim()) && (
+        <p className="rounded-md bg-subtle px-3 py-2 text-xs text-n-700">
+          Coordenadas auto-calculadas para <span className="font-medium text-n-900">{f.municipio.trim()}</span>:{" "}
+          <span className="font-mono font-medium text-n-900">
+            {f.latitud.trim() || coordsAuto[0].toFixed(4)}, {f.longitud.trim() || coordsAuto[1].toFixed(4)}
+          </span>{" "}
+          (editables).
+        </p>
+      )}
       <TextField
         label="Referencia (opcional)"
         k="referencia"
@@ -599,15 +611,22 @@ export function Paso5({
   hospitales,
 }: StepProps & { esCrum: boolean; hospitales: HospitalRedItem[] | undefined }) {
   const clin = resumenClinico(f);
+  const coordsAuto = resolveMunicipioCoords(f.municipio);
   const um = (i: number, k: string, v: string) =>
     set((s) => ({ ...s, medicamentos: s.medicamentos.map((m, j) => (j === i ? { ...m, [k]: v } : m)) }));
+  const coordResumen =
+    f.latitud.trim() && f.longitud.trim()
+      ? `${f.latitud.trim()}, ${f.longitud.trim()}`
+      : coordsAuto
+        ? `${f.latitud.trim() || coordsAuto[0].toFixed(4)}, ${f.longitud.trim() || coordsAuto[1].toFixed(4)} (auto)`
+        : "coord. auto";
   const filas: [string, React.ReactNode][] = [
-    ["Paciente", `${f.id_sintetico} · ${f.sexo ?? "—"} · ${f.grupo_edad?.replace("_", " ") ?? "—"}`],
+    ["Paciente", `${f.id_sintetico.trim() || "Auto (SYN-…)"} · ${f.sexo ?? "—"} · ${f.grupo_edad?.replace("_", " ") ?? "—"}`],
     ["Triage", <TriageText key="t" nivel={f.triage} />],
     ["Incidente", f.tipo ? `${INCIDENTE_CORTO[f.tipo]} · ${PROTOCOLO_POR_INCIDENTE[f.tipo]}` : "—"],
     ...(clin ? [clin] : []),
     ["Signos vitales", `${f.mediciones.length} medición${f.mediciones.length === 1 ? "" : "es"}`],
-    ["Escena", f.municipio || "—"],
+    ["Escena", f.municipio ? `${f.municipio.trim()} · ${coordResumen}` : "—"],
   ];
   return (
     <div className="flex flex-col gap-4">

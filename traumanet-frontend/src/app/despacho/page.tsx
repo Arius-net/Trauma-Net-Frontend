@@ -7,8 +7,17 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { initialForm, validarPaso, buildRequest, type FormState } from "@/components/despacho/form";
+import {
+  buildRequest,
+  DESPACHO_PRESETS,
+  initialForm,
+  todosLosPasosValidos,
+  validarPaso,
+  type DespachoPreset,
+  type FormState,
+} from "@/components/despacho/form";
 import { Paso1, Paso2, Paso3, Paso4, Paso5 } from "@/components/despacho/steps";
 import { guardarResultado } from "@/components/despacho/store";
 import { useNotify } from "@/components/Notifications";
@@ -40,6 +49,7 @@ function Asistente() {
   const notify = useNotify();
   const [paso, setPaso] = useState(1);
   const [f, setF] = useState<FormState>(initialForm);
+  const [presetActivo, setPresetActivo] = useState<DespachoPreset["id"] | null>(null);
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
   const enviado = useRef(false);
@@ -47,11 +57,23 @@ function Asistente() {
 
   const errores = useMemo(() => validarPaso(paso, f, esCrum), [paso, f, esCrum]);
   const valido = Object.keys(errores).length === 0;
+  const todoValido = useMemo(() => todosLosPasosValidos(f, esCrum), [f, esCrum]);
 
   // El error de un campo se muestra en cuanto el usuario sale de él (blur).
   const err = (k: string) => (touched.has(k) ? errores[k] : undefined);
   const touch = (k: string) => setTouched((t) => (t.has(k) ? t : new Set(t).add(k)));
   const set = (fn: (s: FormState) => FormState) => setF((s) => fn(s));
+
+  function aplicarPreset(preset: DespachoPreset) {
+    if (enviando) return;
+    setF(preset.crear());
+    setTouched(new Set());
+    setPresetActivo(preset.id);
+    notify(
+      `Preset cargado: ${preset.label} (${preset.zona})`,
+      "Todos los pasos fueron rellenados con valores de prueba válidos."
+    );
+  }
 
   function irA(n: number) {
     setPaso(n);
@@ -60,19 +82,23 @@ function Asistente() {
 
   async function enviar() {
     // Guardas contra doble envío: estado + ref síncrona.
-    if (enviando || enviado.current || !valido) return;
+    if (enviando || enviado.current || !todoValido) return;
     enviado.current = true;
     setEnviando(true);
     const payload = buildRequest(f, esCrum);
-    const meta = { paciente: f.id_sintetico, triage: f.triage as NivelTriage };
+    const idManual = f.id_sintetico.trim();
+    const metaPara = (frapId: string) => ({
+      paciente: idManual || `FRAP ${frapId.slice(-8)}`,
+      triage: f.triage as NivelTriage,
+    });
     try {
       const respuesta = await api.evaluateAndAssign(payload);
-      guardarResultado({ respuesta, recibidoEn: Date.now(), ...meta });
+      guardarResultado({ respuesta, recibidoEn: Date.now(), ...metaPara(respuesta.frap_id) });
       router.replace("/despacho/resultado");
     } catch (e) {
       if (isApiError(e) && e.kind === "conflict" && esRespuestaDespacho(e.body)) {
         // 409 = sin asignación con el mismo payload.
-        guardarResultado({ respuesta: e.body, recibidoEn: Date.now(), ...meta });
+        guardarResultado({ respuesta: e.body, recibidoEn: Date.now(), ...metaPara(e.body.frap_id) });
         router.replace("/despacho/resultado");
         return;
       }
@@ -118,6 +144,57 @@ function Asistente() {
             ))}
           </div>
         </div>
+        <section
+          aria-label="Presets rápidos de prueba"
+          className="flex flex-col gap-3 rounded-lg border border-n-200 bg-surface p-3 sm:p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Zap className="size-4 text-accent" aria-hidden />
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-n-800">Presets rápidos de prueba</h2>
+            </div>
+            {todoValido && paso < 5 && (
+              <button
+                type="button"
+                disabled={enviando}
+                onClick={() => irA(5)}
+                className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-link hover:underline disabled:opacity-60"
+              >
+                Ir a revisar y enviar (Paso 5)
+                <ArrowRight className="size-3.5" aria-hidden />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {DESPACHO_PRESETS.map((p) => {
+              const sel = presetActivo === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={enviando}
+                  aria-pressed={sel}
+                  onClick={() => aplicarPreset(p)}
+                  className={cx(
+                    "flex min-h-11 flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                    sel
+                      ? "border-2 border-accent bg-selected"
+                      : "border-n-200 bg-subtle hover:border-n-300 hover:bg-surface"
+                  )}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className={cx("text-xs font-semibold", sel ? "text-link" : "text-n-900")}>
+                      {p.label} ({p.zona})
+                    </span>
+                    <span className="font-mono text-[11px] text-n-700">{p.protocolo}</span>
+                  </div>
+                  <span className="text-[11px] leading-4 text-n-700">{p.resumen}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         <h1 className="font-cond text-[26px] font-bold leading-8 text-n-900">{titulo}</h1>
 
         {paso === 1 && <Paso1 {...props} />}
@@ -130,7 +207,7 @@ function Asistente() {
       </div>
 
       <div className="sticky bottom-0 border-t border-n-200 bg-surface px-4 py-3">
-        {!valido && (
+        {!(paso < 5 ? valido : todoValido) && (
           <p className="mb-2 text-xs text-n-700" aria-live="polite">
             Completa o corrige los campos de este paso para continuar.
           </p>
@@ -146,7 +223,7 @@ function Asistente() {
               Siguiente
             </Button>
           ) : (
-            <Button className="flex-1" disabled={!valido} loading={enviando} onClick={enviar}>
+            <Button className="flex-1" disabled={!todoValido} loading={enviando} onClick={enviar}>
               {enviando ? "Evaluando…" : "Evaluar y asignar"}
             </Button>
           )}

@@ -35,15 +35,15 @@ export interface TokenResponse {
 
 /* ---------- FRAP ---------- */
 export interface PacienteSintetico {
-  id_sintetico: string;
+  id_sintetico?: string;
   sexo: "F" | "M" | "indeterminado";
   grupo_edad: "pediatrico" | "adulto" | "adulto_mayor";
 }
 
 export interface UbicacionEscena {
   municipio: string;
-  latitud: number;
-  longitud: number;
+  latitud?: number;
+  longitud?: number;
   tramo_id?: string;
   referencia?: string;
 }

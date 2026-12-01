@@ -365,7 +365,21 @@ export async function mockRequest(
 
 function dispatch(req: DispatchEvaluateRequest): RawResponse {
   const frap_id = `65f0000000000000000000${(seq++).toString(16).padStart(2, "0")}`;
-  const f = req.frap;
+  const rawFrap = req.frap;
+  const f = {
+    ...rawFrap,
+    paciente_sintetico: {
+      ...rawFrap.paciente_sintetico,
+      id_sintetico:
+        rawFrap.paciente_sintetico.id_sintetico?.trim() ||
+        `SYN-MOCK${frap_id.slice(-4).toUpperCase()}`,
+    },
+    ubicacion_escena: {
+      ...rawFrap.ubicacion_escena,
+      latitud: rawFrap.ubicacion_escena.latitud ?? 16.753,
+      longitud: rawFrap.ubicacion_escena.longitud ?? -93.115,
+    },
+  };
   const recurso: TipoRecurso = f.tipo_incidente === "politrauma" ? "quirofano" : f.tipo_incidente === "intoxicacion_quemaduras" ? "sala_choque" : "cama_uci";
   const descartados = [
     { hospital_id: 4, nombre: HOSP[3].nombre, zona: "tuxtla", motivos_descarte: [`Sin disponibilidad en vivo de ${recurso} (0 disponibles)`] },

@@ -130,7 +130,11 @@ function PacienteCard({ f }: { f: FrapDocumento }) {
         </DataRow>
         <DataRow label="Municipio">{u?.municipio ?? "—"}</DataRow>
         <DataRow label="Latitud, longitud">
-          <span className="font-mono">{u ? `${u.latitud.toFixed(4)}, ${u.longitud.toFixed(4)}` : "—"}</span>
+          <span className="font-mono">
+            {u && u.latitud != null && u.longitud != null
+              ? `${u.latitud.toFixed(4)}, ${u.longitud.toFixed(4)}`
+              : "—"}
+          </span>
         </DataRow>
         <DataRow label="Tramo">
           <span className="font-mono">{u?.tramo_id || "—"}</span>
