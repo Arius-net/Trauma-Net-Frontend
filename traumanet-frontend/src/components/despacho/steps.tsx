@@ -1,7 +1,7 @@
 "use client";
 
 /** Pasos del asistente (Figma móvil 19:147 … 19:431). Mismo asistente en escritorio, columna de ~640 px. */
-import { Clock, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Clock, HelpCircle, Plus, Trash2 } from "lucide-react";
 import { Alert, Button, cx, Field, Input, Segmented, Select, Textarea, TriageText } from "@/components/ui";
 import { formatHora } from "@/lib/format";
 import {
@@ -88,11 +88,48 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
   );
 }
 
+/** Guía colapsable bajo demanda (cerrada por defecto para no recargar la captura rápida). */
+function GuiaTerminos({ title, items }: { title: string; items: [string, string][] }) {
+  return (
+    <details className="group overflow-hidden rounded-md border border-n-200 bg-subtle text-xs">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-medium text-link select-none hover:bg-selected/60 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <HelpCircle className="size-4 shrink-0" aria-hidden />
+          {title}
+        </span>
+        <ChevronDown
+          className="size-4 shrink-0 text-n-600 transition-transform group-open:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      <dl className="flex flex-col gap-2 border-t border-n-200 bg-surface px-3 py-3 text-xs leading-5 text-n-700">
+        {items.map(([term, desc]) => (
+          <div key={term} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+            <dt className="shrink-0 font-semibold text-n-900 sm:w-[150px]">{term}</dt>
+            <dd className="min-w-0 flex-1">{desc}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 /* ---------- Paso 1: paciente y escena ---------- */
 export function Paso1({ f, set, err, touch }: StepProps) {
   const coordsAuto = resolveMunicipioCoords(f.municipio);
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: Triage e identificación"
+        items={[
+          ["ID sintético", "Código anónimo (SYN-…) sin datos personales. Si se deja vacío, el servidor lo genera automáticamente."],
+          ["Triage rojo", "Emergencia inmediata con riesgo vital; atención sin demora."],
+          ["Triage amarillo", "Urgencia diferible; paciente estable que requiere atención hospitalaria pronta."],
+          ["Triage verde", "Cuadro o lesión menor; puede esperar sin riesgo vital."],
+          ["Triage negro", "Sin signos vitales o condición expectante (no prioritario para reanimación)."],
+          ["Latitud / Longitud", "Opcionales: si se dejan vacías, se estiman con las coordenadas del municipio."],
+        ]}
+      />
       <TextField
         label="ID sintético (opcional · auto)"
         k="id_sintetico"
@@ -213,6 +250,17 @@ export function Paso2({ f, set, err, touch }: StepProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: Signos vitales y rangos de referencia"
+        items={[
+          ["FC (lpm)", "Frecuencia cardiaca en latidos por minuto (referencia adulto: 60–100 lpm)."],
+          ["FR (rpm)", "Frecuencia respiratoria en respiraciones por minuto (referencia adulto: 12–20 rpm)."],
+          ["TA sistólica / diastólica", "Tensión arterial en mmHg (referencia: ~120/80 mmHg; <90 sistólica sugiere hipotensión o choque)."],
+          ["SpO₂ (%)", "Saturación periférica de oxígeno (normal ≥95 %; <90 % indica hipoxemia)."],
+          ["Temp. (°C)", "Temperatura corporal en grados Celsius (normal: 36.0–37.5 °C)."],
+          ["Glucosa (mg/dL)", "Glucemia capilar (referencia en ayuno: 70–110 mg/dL; <70 hipoglucemia)."],
+        ]}
+      />
       {f.mediciones.map((m, i) => {
         const p = (k: keyof typeof m) => ({
           k: `sv${i}.${k}`,
@@ -315,6 +363,17 @@ function PerfilTCE({ f, set, err, touch }: StepProps) {
   const total = glasgowTotal(f);
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: Escala de Glasgow y pupilas"
+        items={[
+          ["Ocular (1–4)", "1 ninguna apertura · 2 al dolor · 3 a la voz · 4 espontánea."],
+          ["Verbal (1–5)", "1 ninguna · 2 sonidos incomprensibles · 3 palabras inapropiadas · 4 confusa · 5 orientada."],
+          ["Motor (1–6)", "1 ninguna · 2 extensión anormal · 3 flexión anormal · 4 retira al dolor · 5 localiza · 6 obedece órdenes."],
+          ["Total Glasgow (3–15)", "13–15 leve · 9–12 moderado · ≤8 TCE grave (suele requerir protección de vía aérea y neurocirugía)."],
+          ["Pupilas (mm) y reactividad", "Normal: 2–4 mm, simétricas y reactivas a la luz. Diferencia entre ojos (anisocoria) o no reactivas sugiere compresión cerebral."],
+          ["Signos de herniación", "Datos de hipertensión intracraneal crítica (anisocoria, posturas anormales, bradicardia/hipertensión)."],
+        ]}
+      />
       <Section title="Escala de Glasgow">
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Ocular (1–4)" k="tce.ocular" value={f.tce.ocular} onChange={(v) => u("ocular", v)} inputMode="numeric" err={err} touch={touch} />
@@ -356,6 +415,15 @@ function PerfilPolitrauma({ f, set, err, touch }: StepProps) {
     set((s) => ({ ...s, pt: { ...s.pt, lesiones: s.pt.lesiones.map((l, j) => (j === i ? { ...l, [k]: v } : l)) } }));
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: Escalas AIS, ISS y politrauma"
+        items={[
+          ["AIS (1–6)", "Abbreviated Injury Scale — gravedad por lesión: 1 leve, 2 moderada, 3 seria, 4 severa, 5 crítica, 6 máxima/letal."],
+          ["ISS (0–75)", "Injury Severity Score — índice global calculado con los 3 mayores AIS; ≥16 define politrauma grave."],
+          ["Hemorragia activa", "Sangrado activo en curso que demanda control urgente o cirugía de control de daños."],
+          ["Quirófano sospechado", "Indica al evaluador priorizar hospitales con quirófano disponible."],
+        ]}
+      />
       <Section title="Mecanismo">
         <Field label="Mecanismo de lesión" error={err("pt.mecanismo")}>
           {({ id, invalid, describedBy }) => (
@@ -439,6 +507,19 @@ function PerfilInfarto({ f, set, err, touch }: StepProps) {
     u("derivaciones", f.iam.derivaciones.includes(d) ? f.iam.derivaciones.filter((x) => x !== d) : [...f.iam.derivaciones, d]);
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: ECG, derivaciones y clasificación Killip"
+        items={[
+          ["Elevación del ST", "Hallazgo en electrocardiograma (ECG) sugestivo de infarto transmural agudo (IAMCEST); requiere reperfusión urgente."],
+          ["Derivaciones afectadas", "Región cardiaca en el ECG: V1–V4 (anterior), II/III/aVF (inferior), I/aVL/V5–V6 (lateral)."],
+          ["Killip I", "Sin signos clínicos de insuficiencia cardiaca."],
+          ["Killip II", "Insuficiencia leve-moderada (estertores basales o tercer ruido)."],
+          ["Killip III", "Edema agudo de pulmón."],
+          ["Killip IV", "Choque cardiogénico (hipotensión severa y baja perfusión)."],
+          ["Inicio del dolor (min)", "Tiempo desde el inicio del dolor torácico; clave para definir ventana de trombólisis o hemodinamia."],
+          ["Trombólisis / Troponina", "Fibrinolítico aplicado en escena y prueba rápida de daño miocárdico."],
+        ]}
+      />
       <Section title="ECG">
         <Segmented
           label="Elevación del ST"
@@ -515,6 +596,18 @@ function PerfilIntox({ f, set, err, touch }: StepProps) {
   const sctReq = s === "quemadura" || s === "mixto";
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: SCT, grados de quemadura y manejo"
+        items={[
+          ["SCT quemada (%)", "Superficie Corporal Total afectada (p. ej. Regla de los 9; >20 % en adultos se considera gran quemado)."],
+          ["Grado 1.º", "Superficial (epidermis): enrojecimiento y dolor sin ampollas."],
+          ["Grado 2.º", "Espesor parcial (dermis): presencia de ampollas/flictenas y dolor intenso."],
+          ["Grado 3.º", "Espesor total: afecta capas profundas, piel acartonada, blanquecina o carbonizada."],
+          ["Vía de exposición", "Ruta por la que ingresó el tóxico o agente (oral, inhalada, dérmica, parenteral u ocular)."],
+          ["Lesión inhalatoria", "Sospecha de daño por humo o calor en vía aérea (incendio en espacio cerrado, hollín, disfonía)."],
+          ["Descontaminación / Antídoto", "Retiro o lavado del agente tóxico y administración de antídoto específico en escena."],
+        ]}
+      />
       <Section title="Tipo">
         <Segmented
           label="Subtipo"
@@ -630,6 +723,13 @@ export function Paso5({
   ];
   return (
     <div className="flex flex-col gap-4">
+      <GuiaTerminos
+        title="Guía rápida: Vías de medicamentos y TTL"
+        items={[
+          ["IV / IO / IM / VO / SL", "Vías de administración: intravenosa, intraósea, intramuscular, oral y sublingual."],
+          ["TTL de la reserva", "Minutos que el recurso queda reservado (por defecto 15) antes de liberarse si nadie lo confirma."],
+        ]}
+      />
       <dl className="rounded-lg border border-n-200 bg-surface px-4 py-1">
         {filas.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4 border-b border-n-200 py-3 text-sm last:border-0">
